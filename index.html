@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ar">
+
+<head>
+  <meta charset="UTF-8">
+  <title>شات بوت تفاعلي بالصوت</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: black;
+      font-family: 'Arial', sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #video-section {
+      height: 66vh;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #videoPlayer {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 0;
+    }
+
+    #chatBox {
+      position: absolute;
+      bottom: 90px;
+      width: 100%;
+      text-align: center;
+      font-size: 30px;
+      color: #00ffff;
+      text-shadow: 0 0 10px #0ff;
+      display: none;
+    }
+
+    #inputArea {
+      height: 34vh;
+      background: rgba(0, 0, 0, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 15px;
+      padding: 10px;
+    }
+
+    #buttonsContainer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .answerBtn {
+      background-color: #0ff;
+      color: #000;
+      border: none;
+      padding: 12px 18px;
+      font-size: 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.2s;
+      box-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+    }
+
+    .answerBtn:hover {
+      transform: scale(1.1);
+    }
+
+    #voiceBtn {
+      background-color: red;
+      color: white;
+      padding: 12px 24px;
+      font-size: 18px;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-top: 10px;
+      box-shadow: 0 0 10px red;
+    }
+
+    #voiceLabel {
+      color: #0ff;
+      margin-top: 4px;
+      font-size: 16px;
+    }
+
+    #spokenTextBox {
+      margin-top: 6px;
+      min-height: 36px;
+      max-width: 90%;
+      width: 80%;
+      padding: 8px 16px;
+      background: rgba(0, 255, 255, 0.07);
+      border: 1px solid rgba(0, 255, 255, 0.3);
+      border-radius: 10px;
+      color: #aaa;
+      font-size: 16px;
+      text-align: center;
+      font-style: italic;
+    }
+
+    #textInputArea {
+      display: flex;
+      gap: 8px;
+      width: 85%;
+      max-width: 500px;
+    }
+
+    #textInput {
+      flex: 1;
+      padding: 10px 16px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 255, 255, 0.4);
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      outline: none;
+    }
+
+    #textInput:focus {
+      border-color: #0ff;
+      box-shadow: 0 0 8px rgba(0, 255, 255, 0.3);
+    }
+
+    #textSendBtn {
+      padding: 10px 18px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: none;
+      background-color: #0ff;
+      color: #000;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    #networkError {
+      color: #ff6b6b;
+      font-size: 13px;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="video-section">
+    <video id="videoPlayer" autoplay muted loop>
+      <source src="https://ai-robot.shutterstudio.io/static/media/video.839234dbcf65538bce30.mp4" type="video/mp4">
+    </video>
+    <div id="chatBox"></div>
+  </div>
+
+  <div id="inputArea">
+    <div id="buttonsContainer"></div>
+    <div id="spokenTextBox">ما قلته سيظهر هنا...</div>
+    <button id="voiceBtn">🎤 اضغط للتحدث</button>
+    <div id="networkError">⚠️ مشكلة في الاتصال بالميكروفون - استخدم الكتابة بدلاً منه</div>
+    <div id="textInputArea">
+      <input type="text" id="textInput" placeholder="اكتب إجابتك هنا...">
+      <button id="textSendBtn">إرسال</button>
+    </div>
+    <div id="scenarioSelector">
+      <input type="number" id="scenarioInput" placeholder="رقم السيناريو" value="0" style="padding: 8px; font-size: 16px; border-radius: 6px; border: none; width: 150px; text-align: center;">
+      <button id="changeScenarioBtn" style="margin-left: 10px; padding: 8px 16px; font-size: 16px; border-radius: 6px; border: none; background-color: #0ff; color: black; cursor: pointer;">تغيير السيناريو</button>
+    </div>
+  </div>
+
+  <script>
+    const OPENAI_API_KEY = "";
+
+    const API_URL = "https://chatbot-api.limberx.com/api/conversation/senario/talk";
+    let senarioId = 0;
+    let currentAudio = null; // Track currently playing TTS audio
+    let currentContentLang = "ar"; // Track language of current content
+
+    const chatBox = document.getElementById("chatBox");
+    const buttonsContainer = document.getElementById("buttonsContainer");
+    const voiceBtn = document.getElementById("voiceBtn");
+
+    const scenarioInput = document.getElementById("scenarioInput");
+    const changeScenarioBtn = document.getElementById("changeScenarioBtn");
+
+    changeScenarioBtn.onclick = () => {
+      const newId = parseInt(scenarioInput.value);
+      if (!isNaN(newId)) {
+        senarioId = newId;
+        talkToBot(); // Load the new scenario immediately
+      } else {
+        alert("❌ أدخل رقم سيناريو صحيح");
+      }
+    };
+
+    function animateText(text) {
+      chatBox.innerText = text;
+      chatBox.style.display = "block";
+    }
+
+    // Detect if text is mostly Arabic or English
+    function detectLanguage(text) {
+      const arabicChars = (text.match(/[\u0600-\u06FF]/g) || []).length;
+      const latinChars = (text.match(/[a-zA-Z]/g) || []).length;
+      return arabicChars >= latinChars ? "ar" : "en";
+    }
+
+    // Use OpenAI TTS for high-quality, clear voice
+    // Uses currentContentLang (set from API response) to ensure consistent
+    // language voice throughout an entire question+answers sequence.
+    async function speakText(text, forceLang) {
+      if (!text || text.trim() === "") return;
+
+      // Use forced language if provided, otherwise use global content language
+      const lang = forceLang || currentContentLang || detectLanguage(text);
+      // Choose voice based on language: "nova" for English, "alloy" for Arabic
+      const voice = lang === "ar" ? "alloy" : "nova";
+
+      console.log(`🔊 Speaking [${lang}] with voice [${voice}]:`, text.substring(0, 50) + "...");
+
+      try {
+        const response = await fetch("https://api.openai.com/v1/audio/speech", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${OPENAI_API_KEY}`
+          },
+          body: JSON.stringify({
+            model: "tts-1",
+            input: text,
+            voice: voice,
+            response_format: "mp3"
+          })
+        });
+
+        if (!response.ok) {
+          console.error("TTS API error:", response.status);
+          // Fallback to browser speech
+          return fallbackSpeakText(text, lang);
+        }
+
+        const blob = await response.blob();
+        const audioUrl = URL.createObjectURL(blob);
+        const audio = new Audio(audioUrl);
+        currentAudio = audio; // Track for stopping later
+
+        return new Promise((resolve) => {
+          audio.onended = () => {
+            URL.revokeObjectURL(audioUrl);
+            currentAudio = null;
+            resolve();
+          };
+          audio.onerror = () => {
+            URL.revokeObjectURL(audioUrl);
+            currentAudio = null;
+            resolve();
+          };
+          audio.play().catch(() => { currentAudio = null; resolve(); });
+        });
+      } catch (error) {
+        console.error("TTS Error:", error);
+        return fallbackSpeakText(text, lang);
+      }
+    }
+
+    // Fallback to browser SpeechSynthesis if OpenAI TTS fails
+    function fallbackSpeakText(text, lang) {
+      return new Promise((resolve) => {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = lang === "ar" ? "ar-SA" : "en-US";
+        utter.onend = resolve;
+        speechSynthesis.speak(utter);
+      });
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition;
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = "ar-SA"; // Default, updated dynamically based on content
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      recognition.onresult = (event) => {
+        const userSpeech = event.results[0][0].transcript.trim();
+        console.log("🗣️ قال المستخدم:", userSpeech);
+        const spokenTextBox = document.getElementById("spokenTextBox");
+        spokenTextBox.textContent = `🗣️ "${userSpeech}"`;
+        spokenTextBox.style.color = "#fff";
+        matchVoiceToAnswer(userSpeech);
+      };
+
+      recognition.onerror = (event) => {
+        console.error("🎤 خطأ صوتي:", event.error);
+      };
+    }
+
+
+    // --- الوظيفة الذكية للمطابقة باستخدام OpenAI ---
+    async function matchVoiceToAnswer(spokenText) {
+      const buttons = [...buttonsContainer.querySelectorAll(".answerBtn")];
+      if (buttons.length === 0) return;
+
+      const buttonTexts = buttons.map(btn => btn.innerText);
+      console.log("جاري المطابقة الذكية لـ:", spokenText);
+
+      try {
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${OPENAI_API_KEY}`
+          },
+          body: JSON.stringify({
+            model: "gpt-3.5-turbo", // أو gpt-4o لنتائج أفضل
+            messages: [{
+                role: "system",
+                content: "You are a helpful assistant that matches user voice input to the most likely button text. Return only the exact text of the matching button. If no button matches, return 'none'."
+              },
+              {
+                role: "user",
+                content: `Buttons: [${buttonTexts.join(", ")}]\nUser said: "${spokenText}"\nWhich button is the best match?`
+              }
+            ],
+            temperature: 0
+          })
+        });
+
+        const data = await response.json();
+        const matchedText = data.choices[0].message.content.trim();
+
+        console.log("OpenAI Match Result:", matchedText);
+
+        const match = buttons.find(btn => btn.innerText === matchedText);
+
+        if (match) {
+          match.click();
+        } else {
+          const retryMsg = currentContentLang === "en"
+            ? "I didn't understand your answer, please try again."
+            : "معرفتش أفهم إجابتك، جرب تاني";
+          speakText(retryMsg, currentContentLang);
+        }
+      } catch (error) {
+        console.error("OpenAI Error:", error);
+        // Fallback للمطابقة التقليدية في حال فشل الـ API
+        fallbackMatch(spokenText, buttons);
+      }
+    }
+
+    // مطابقة تقليدية في حال انقطاع الإنترنت أو فشل OpenAI
+    function fallbackMatch(spokenText, buttons) {
+      const match = buttons.find(btn =>
+        spokenText.toLowerCase().includes(btn.innerText.toLowerCase()) ||
+        btn.innerText.toLowerCase().includes(spokenText.toLowerCase())
+      );
+      if (match) match.click();
+      else {
+        const errMsg = currentContentLang === "en"
+          ? "Sorry, a connection error occurred."
+          : "عذراً، حدث خطأ في الاتصال";
+        speakText(errMsg, currentContentLang);
+      }
+    }
+
+
+    async function speakQuestionAndAnswers(question, answers) {
+      // Use the same language for the entire sequence
+      const lang = currentContentLang;
+      await speakText(question, lang);
+      for (let i = 0; i < answers.length; i++) {
+        const prefix = lang === "en" ? `Option ${i + 1}` : `الاختيار ${i + 1}`;
+        await speakText(`${prefix}: ${answers[i].text}`, lang);
+      }
+    }
+
+    async function talkToBot({
+      questionId = null,
+      answerId = null
+    } = {}) {
+      let url = `${API_URL}?senarioId=${senarioId}`;
+      if (questionId && answerId) {
+        url += `&questionId=${questionId}&answerId=${answerId}`;
+      }
+
+      try {
+        const res = await fetch(url);
+        const json = await res.json();
+        const question = json?.data?.question;
+
+        if (!question) {
+          animateText("❌ لا يوجد سؤال حاليًا");
+          return;
+        }
+
+        const qText = (question.questionText || question.text || "").trim();
+        animateText(qText);
+        // Update content language and recognition language
+        currentContentLang = detectLanguage(qText);
+        if (recognition) {
+          recognition.lang = currentContentLang === "ar" ? "ar-SA" : "en-US";
+        }
+
+        buttonsContainer.innerHTML = "";
+        const answers = question.answers || [];
+
+        answers.forEach(answer => {
+          const btn = document.createElement("button");
+          btn.className = "answerBtn";
+          btn.innerText = answer.text;
+          btn.onclick = () => {
+            talkToBot({
+              questionId: answer.questionId,
+              answerId: answer.id
+            });
+          };
+          buttonsContainer.appendChild(btn);
+        });
+
+        await speakQuestionAndAnswers(qText, answers);
+      } catch (err) {
+        console.error("❌ خطأ:", err);
+        animateText("❌ مشكلة في الاتصال");
+      }
+    }
+
+    // --- Text Input Fallback ---
+    const textInput = document.getElementById("textInput");
+    const textSendBtn = document.getElementById("textSendBtn");
+    const networkError = document.getElementById("networkError");
+
+    function handleTextSubmit() {
+      const text = textInput.value.trim();
+      if (!text) return;
+      const spokenTextBox = document.getElementById("spokenTextBox");
+      spokenTextBox.textContent = `✍️ "${text}"`;
+      spokenTextBox.style.color = "#fff";
+      textInput.value = "";
+      matchVoiceToAnswer(text);
+    }
+
+    textSendBtn.onclick = handleTextSubmit;
+    textInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleTextSubmit();
+    });
+
+    // --- Voice Button ---
+    voiceBtn.onclick = () => {
+      if (!recognition) {
+        alert("❌ المتصفح لا يدعم التعرف على الصوت. استخدم Chrome.");
+        return;
+      }
+      // Stop any ongoing TTS audio before listening
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
+      }
+      speechSynthesis.cancel();
+      networkError.style.display = "none";
+      voiceBtn.textContent = "🔴 جاري الاستماع...";
+      voiceBtn.disabled = true;
+      recognition.start();
+    };
+
+    if (recognition) {
+      recognition.onend = () => {
+        voiceBtn.textContent = "🎤 اضغط للتحدث";
+        voiceBtn.disabled = false;
+      };
+
+      recognition.onerror = (event) => {
+        console.error("🎤 خطأ صوتي:", event.error);
+        voiceBtn.textContent = "🎤 اضغط للتحدث";
+        voiceBtn.disabled = false;
+
+        if (event.error === "network") {
+          networkError.style.display = "block";
+          // Auto-retry once after 2 seconds
+          setTimeout(() => {
+            console.log("🔄 إعادة محاولة التعرف على الصوت...");
+            try {
+              recognition.start();
+              voiceBtn.textContent = "🔄 جاري إعادة المحاولة...";
+              voiceBtn.disabled = true;
+            } catch (e) {
+              console.error("فشل في إعادة المحاولة", e);
+            }
+          }, 2000);
+        }
+      };
+    }
+
+    window.onload = () => {
+      talkToBot();
+    };
+  </script>
+
+</body>
+
+</html>
